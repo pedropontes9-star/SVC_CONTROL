@@ -2148,8 +2148,8 @@ body.exporting .ps{box-shadow:0 2px 0 var(--ink)!important}
   html,body{background:#fff}
   .toolbar,.toast,.modal,.no-export{display:none!important}
   #viewport{padding:0}
-  #frame{box-shadow:none;margin:0;width:1123px!important;height:794px!important}
-  #stage{transform:scale(.7076)!important}
+  #frame{box-shadow:none;margin:0 auto;width:var(--print-w,1123px)!important;height:var(--print-h,794px)!important}
+  #stage{transform:scale(var(--print-scale,.7076))!important}
 }
 
 /* ── Identidade visual do SRJ2 Gestão Operacional (só a barra e janelas; o mapa exportado não muda) ── */
@@ -2291,7 +2291,11 @@ html,body{background:#EBEBEB}
 (function(){
 'use strict';
 
-var W = 1587, H = 1123, CW = 76, CH = 102;
+var W = 1587, H_BASE = 1123, H = H_BASE, CW = 76, CH = 102;
+/* Faixa "PS do turno": 16 PS por linha, até 50 PS. A faixa (e a folha) crescem uma linha para baixo quando precisa. */
+var MAX_PS = 50, POR_LINHA = 16, LINHA_H = 112, SLOT_Y0 = 952, TRAY_H_BASE = 183;
+var LINHAS_MAX = Math.ceil(MAX_PS / POR_LINHA);
+var H_MAX = H_BASE + (LINHAS_MAX - 1) * LINHA_H;
 var KEY = 'mapaPS_SRJ2_v1';
 
 var AREAS = [
@@ -2355,7 +2359,7 @@ function uid(){ return 'p' + Date.now().toString(36) + Math.random().toString(36
 function today(){ var d = new Date(); return pad(d.getDate()) + '/' + pad(d.getMonth()+1) + '/' + d.getFullYear(); }
 function pad(n){ return (n < 10 ? '0' : '') + n; }
 function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
-function slotPos(i){ return {x: 68 + (i % 16) * 88 + (i >= 16 ? 8 : 0), y: 952 + (i >= 16 ? 8 : 0)}; }
+function slotPos(i){ return {x: 68 + (i % POR_LINHA) * 88, y: SLOT_Y0 + Math.floor(i / POR_LINHA) * LINHA_H}; }
 
 function defaultState(){
   var cards = [];
@@ -2370,7 +2374,7 @@ function sanitize(s){
   var out = {v: 2, cards: [], fields: {data: '', turno: '', grupo: '', resp: ''}, names: {}, z: 1, screen: s.screen === 'exp' ? 'exp' : 'chao'};
   function fixPos(o, i){
     if (!o || typeof o !== 'object') o = slotPos(i);
-    return {x: clamp(Number(o.x) || 0, 0, W - CW), y: clamp(Number(o.y) || 0, 0, H - CH)};
+    return {x: clamp(Number(o.x) || 0, 0, W - CW), y: clamp(Number(o.y) || 0, 0, H_MAX - CH)};
   }
   s.cards.forEach(function(c, i){
     if (!c) return;
@@ -2430,6 +2434,31 @@ function fit(){
   frame.style.height = Math.round(H * scale) + 'px';
 }
 window.addEventListener('resize', fit);
+
+/* Quantas linhas a faixa precisa: pelo número de PS e por onde eles estão (nos dois mapas). */
+function linhasDaFaixa(){
+  var linhas = Math.ceil(S.cards.length / POR_LINHA) || 1;
+  S.cards.forEach(function(c){
+    ['chao', 'exp'].forEach(function(k){
+      var y = c.p[k].y;
+      if (y >= SLOT_Y0) linhas = Math.max(linhas, Math.floor((y - SLOT_Y0) / LINHA_H) + 1);
+    });
+  });
+  return Math.min(linhas, LINHAS_MAX);
+}
+function aplicarAltura(){
+  var extra = (linhasDaFaixa() - 1) * LINHA_H;
+  H = H_BASE + extra;
+  TRAY.h = TRAY_H_BASE + extra;
+  stage.style.height = H + 'px';
+  $('trayBox').style.height = TRAY.h + 'px';
+  fit();
+  /* Impressão: a folha mais alta é reduzida para caber numa página A4 deitada. */
+  var ps = Math.min(1123 / W, 794 / H), rs = document.documentElement.style;
+  rs.setProperty('--print-scale', String(ps));
+  rs.setProperty('--print-w', Math.floor(W * ps) + 'px');
+  rs.setProperty('--print-h', Math.floor(H * ps) + 'px');
+}
 
 /* ---------- Áreas ---------- */
 function areaName(id){
@@ -2529,6 +2558,7 @@ function photoHTML(c){
 function renderCards(){
   cardsBox.innerHTML = '';
   S.cards.forEach(function(c){ cardsBox.appendChild(cardEl(c)); });
+  aplicarAltura();
 }
 
 function cardEl(c){
@@ -2600,6 +2630,7 @@ function attach(el, c){
       el.classList.remove('drag');
       highlight(null);
       save();
+      aplicarAltura();
       if (!moved && ev.type === 'pointerup') openEdit(c.id);
     }
     el.addEventListener('pointermove', move);
@@ -2622,6 +2653,7 @@ function attach(el, c){
     el.style.left = pos.x + 'px';
     el.style.top = pos.y + 'px';
     save();
+    aplicarAltura();
   });
 
   /* Soltar uma foto do computador em cima do quadro */
@@ -2640,7 +2672,7 @@ function attach(el, c){
 function findCard(id){ return S.cards.filter(function(c){ return c.id === id; })[0]; }
 
 function freeSlot(screen){
-  for (var i = 0; i < 32; i++){
+  for (var i = 0; i < MAX_PS; i++){
     var p = slotPos(i);
     var taken = S.cards.some(function(c){ var q = c.p[screen]; return Math.abs(q.x - p.x) < 20 && Math.abs(q.y - p.y) < 20; });
     if (!taken) return p;
@@ -2843,11 +2875,15 @@ dlg.addEventListener('click', function(e){ if (e.target === dlg) closeAsk(null);
 
 /* ---------- Ações da barra ---------- */
 $('bAdd').addEventListener('click', function(){
+  if (S.cards.length >= MAX_PS){ toast('O mapa comporta até ' + MAX_PS + ' PS.'); return; }
   S.z = (S.z || 1) + 1;
   var c = {id: uid(), name: 'PS ' + (S.cards.length + 1), photo: '', turno: '', grupo: '', ini: '', fim: '', p: {chao: freeSlot('chao'), exp: freeSlot('exp')}, z: S.z};
   S.cards.push(c);
   save();
-  cardsBox.appendChild(cardEl(c));
+  var novo = cardEl(c);
+  cardsBox.appendChild(novo);
+  aplicarAltura();
+  try { novo.scrollIntoView({block: 'nearest'}); } catch (e) {}
   openEdit(c.id);
 });
 
@@ -3222,8 +3258,24 @@ window.addEventListener('hashchange', function(){
   if (h && h !== SCR) setScreen(h);
 });
 
+/* PS empilhados um em cima do outro na faixa vão para a próxima vaga livre (o primeiro fica onde está). */
+function separarEmpilhadosNaFaixa(){
+  ['chao', 'exp'].forEach(function(k){
+    S.cards.forEach(function(c, i){
+      var q = c.p[k];
+      if (q.y < TRAY.y) return;
+      var empilhado = S.cards.slice(0, i).some(function(o){
+        var r = o.p[k];
+        return Math.abs(r.x - q.x) < 20 && Math.abs(r.y - q.y) < 20;
+      });
+      if (empilhado) c.p[k] = freeSlot(k);
+    });
+  });
+}
+
 /* ---------- Início ---------- */
 buildFields();
+separarEmpilhadosNaFaixa();
 setScreen(screenFromHash() || S.screen || 'chao');
 fit();
 })();
