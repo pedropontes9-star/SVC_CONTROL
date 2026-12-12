@@ -1291,12 +1291,17 @@
         <input type="text" placeholder="Buscar por transportadora, motorista ou nº do pacote..." id="busca-insucesso" oninput="filtrarInsucessosDoInicio()">
       </div>
       <select id="insucesso-periodo-select" onchange="onMudarPeriodoInsucesso(this.value)" title="Período carregado — quanto maior, mais lento e mais dado consumido" style="min-width:160px">
-        <option value="30" selected>Período: últimos 30 dias</option>
+        <option value="1" selected>Período: últimas 24h</option>
+        <option value="7">Período: últimos 7 dias</option>
+        <option value="30">Período: últimos 30 dias</option>
         <option value="60">Período: últimos 60 dias</option>
         <option value="90">Período: últimos 90 dias</option>
         <option value="180">Período: últimos 180 dias</option>
         <option value="todos">Período: tudo (pode ficar lento)</option>
       </select>
+      <button class="btn btn-secondary btn-sm" onclick="atualizarInsucessosAgora()" title="Traz na hora o que outras pessoas registraram" style="height:34px;display:inline-flex;align-items:center;gap:6px;">
+        <span>🔄 Atualizar</span>
+      </button>
       <button class="btn btn-secondary btn-sm" onclick="abrirModalExportarInsucesso()" style="height:34px;display:inline-flex;align-items:center;gap:6px;">
         <span>⬇️ Exportar CSV</span>
       </button>
@@ -1308,7 +1313,7 @@
       </button>
       <span class="count-badge" id="insucesso-count">0 registros</span>
     </div>
-    <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">Por padrão a tela carrega só os últimos 30 dias, pra abrir mais rápido. Amplie o período no seletor acima se precisar ver ou exportar algo mais antigo.</p>
+    <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">Por padrão a tela carrega só as últimas 24h, pra abrir rápido. Amplie o período no seletor acima para ver mais na lista — o Dashboard e a exportação buscam sozinhos o período de que precisam.</p>
 
     <div class="table-wrap">
       <table>
@@ -1404,12 +1409,17 @@
         <input type="text" placeholder="Buscar por transportadora, motorista ou nº do pacote..." id="busca-insucesso-xpt" oninput="filtrarInsucessosXptDoInicio()">
       </div>
       <select id="insucesso-xpt-periodo-select" onchange="onMudarPeriodoInsucessoXpt(this.value)" title="Período carregado — quanto maior, mais lento e mais dado consumido" style="min-width:160px">
-        <option value="30" selected>Período: últimos 30 dias</option>
+        <option value="1" selected>Período: últimas 24h</option>
+        <option value="7">Período: últimos 7 dias</option>
+        <option value="30">Período: últimos 30 dias</option>
         <option value="60">Período: últimos 60 dias</option>
         <option value="90">Período: últimos 90 dias</option>
         <option value="180">Período: últimos 180 dias</option>
         <option value="todos">Período: tudo (pode ficar lento)</option>
       </select>
+      <button class="btn btn-secondary btn-sm" onclick="atualizarInsucessosXptAgora()" title="Traz na hora o que outras pessoas registraram" style="height:34px;display:inline-flex;align-items:center;gap:6px;">
+        <span>🔄 Atualizar</span>
+      </button>
       <button class="btn btn-secondary btn-sm" onclick="abrirModalExportarInsucessoXpt()" style="height:34px;display:inline-flex;align-items:center;gap:6px;">
         <span>⬇️ Exportar CSV</span>
       </button>
@@ -1421,7 +1431,7 @@
       </button>
       <span class="count-badge" id="insucesso-xpt-count">0 registros</span>
     </div>
-    <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">Por padrão a tela carrega só os últimos 30 dias, pra abrir mais rápido. Amplie o período no seletor acima se precisar ver ou exportar algo mais antigo (o Dashboard também respeita esse limite).</p>
+    <p style="font-size:11px;color:var(--text-muted);margin:6px 0 0">Por padrão a tela carrega só as últimas 24h, pra abrir rápido. Amplie o período no seletor acima para ver mais na lista — os atalhos do Dashboard e a exportação buscam sozinhos o período de que precisam.</p>
     <div class="table-wrap">
       <table>
         <thead>
@@ -4687,8 +4697,8 @@ function renderHome() {
     stats.push({ label: 'ABS hoje', valor: hojeCount, sub: 'ausências registradas hoje' });
   }
   if (podeAcessarTab('insucesso')) {
-    const hojeCount = insucessos.filter(i => i.dataRegistro === hoje).length;
-    stats.push({ label: 'Insucesso/Devolução hoje', valor: hojeCount, sub: 'pacotes registrados hoje' });
+    const hojeCount = insucessoCarregadoEm ? insucessos.filter(i => i.dataRegistro === hoje).length : '…';
+    stats.push({ id: 'home-stat-insucesso-hoje', label: 'Insucesso/Devolução hoje', valor: hojeCount, sub: 'pacotes registrados hoje' });
   }
 
   const statsRow = document.getElementById('home-stats-row');
@@ -4696,11 +4706,12 @@ function renderHome() {
     statsRow.innerHTML = stats.map(s => `
       <div class="stat-card">
         <div class="stat-label">${escapeHtml(s.label)}</div>
-        <div class="stat-value">${s.valor}</div>
+        <div class="stat-value"${s.id ? ` id="${s.id}"` : ''}>${s.valor}</div>
         <div class="stat-sub">${escapeHtml(s.sub)}</div>
       </div>
     `).join('');
   }
+  if (podeAcessarTab('insucesso') && !insucessoCarregadoEm) contarInsucessosHojeHome();
 
   const shortcutsEl = document.getElementById('home-shortcuts');
   if (shortcutsEl) {
@@ -5465,10 +5476,8 @@ async function carregarDadosDoBanco() {
     atualizarStats();
     await carregarAnomalias({ silencioso: true, renderizar: true });
     await carregarAbsenteismo();
-    await carregarInsucessos();
-    renderInsucessos();
-    await carregarInsucessosXpt();
-    renderInsucessosXpt();
+    // Insucesso SVC/XPT não são mais baixados aqui (nem a cada save de outra tela):
+    // cada aba carrega os próprios dados quando é aberta (ver abrirAbaInsucesso / abrirAbaInsucessoXpt).
     await carregarDiaristas();
     renderDiaristas();
     await carregarFechamentoCiclos();
@@ -5554,11 +5563,11 @@ function switchTab(tab, btn) {
   }
 
   if (tab === 'insucesso') {
-    renderInsucessos();
+    abrirAbaInsucesso();
   }
 
   if (tab === 'insucesso-xpt') {
-    renderInsucessosXpt();
+    abrirAbaInsucessoXpt();
   }
 
   if (tab === 'diaristas') {
@@ -7902,58 +7911,168 @@ function renderAbsenteismo() {
 // ════════════════════════════════════════
 //  INSUCESSO / DEVOLUÇÃO — pacotes (uma linha por pacote no banco)
 // ════════════════════════════════════════
-let insucessoPeriodoAtual = 30; // dias; null = tudo. Controlado pelo seletor de período na tela.
+// ════ Carregamento rápido do Insucesso (SVC e XPT) ════
+const INSUCESSO_VALIDADE_MS = 5 * 60 * 1000; // ao voltar à aba depois disso, recarrega para trazer o que outros registraram
+
+function dataCorteInsucesso(diasAtras) {
+  if (!diasAtras) return null;
+  const d = new Date();
+  d.setDate(d.getDate() - diasAtras);
+  return dataLocalParaIso(d);
+}
+
+const PERIODO_24H = 1; // valor do seletor "últimas 24h" (filtra pela hora do registro, não pela data)
+
+function filtroPeriodoInsucesso(diasAtras) {
+  if (!diasAtras) return null;
+  if (diasAtras === PERIODO_24H) {
+    const desde = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    return q => q.gte('criado_em', desde);
+  }
+  const corte = dataCorteInsucesso(diasAtras);
+  return q => q.gte('data_registro', corte);
+}
+
+// Primeiro dia que está inteiro na memória ('' = tudo carregado).
+function inicioCobertoInsucesso(diasAtras) {
+  if (!diasAtras) return '';
+  if (diasAtras === PERIODO_24H) return hojeIsoLocal();
+  return dataCorteInsucesso(diasAtras);
+}
+
+function descricaoPeriodoInsucesso(diasAtras) {
+  if (!diasAtras) return 'todo o histórico';
+  if (diasAtras === PERIODO_24H) return 'as últimas 24h';
+  return `os últimos ${diasAtras} dias`;
+}
+
+function erroTabelaInsucessoInexistente(error) {
+  return !!error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|schema cache/i.test(error.message || ''));
+}
+
+// Busca as linhas de uma tabela de insucesso a partir de uma data. O Supabase entrega no máximo
+// 1000 linhas por consulta: os blocos agora vão 4 de cada vez, em paralelo (antes iam um por um, em fila).
+async function buscarLinhasInsucessoPeriodo(tabela, aplicarFiltro) {
+  const TAM = 1000, PARALELO = 4;
+  const filtrar = q => (aplicarFiltro ? aplicarFiltro(q) : q);
+  const { count, error: errContagem } = await filtrar(db.from(tabela).select('id', { count: 'exact' })).limit(1);
+  if (errContagem) throw errContagem;
+
+  const pagina = async i => {
+    const { data, error } = await filtrar(db.from(tabela).select('*'))
+      .order('criado_em', { ascending: false })
+      .order('id', { ascending: false })
+      .range(i * TAM, i * TAM + TAM - 1);
+    if (error) throw error;
+    return data || [];
+  };
+
+  const totalPaginas = Math.ceil((count || 0) / TAM);
+  const blocos = [];
+  for (let base = 0; base < totalPaginas; base += PARALELO) {
+    const lote = [];
+    for (let i = base; i < Math.min(base + PARALELO, totalPaginas); i++) lote.push(pagina(i));
+    blocos.push(...await Promise.all(lote));
+  }
+  // Se alguém registrou algo durante a busca, a última página pode ter "transbordado": busca o resto.
+  let proxima = totalPaginas;
+  while (blocos.length && blocos[blocos.length - 1].length === TAM) blocos.push(await pagina(proxima++));
+
+  // Um registro novo no meio da busca empurra os outros entre as páginas: remove repetidos.
+  const vistos = new Set();
+  return blocos.flat().filter(r => (vistos.has(r.id) ? false : (vistos.add(r.id), true)));
+}
+
+function mostrarCarregandoInsucesso(tbodyId) {
+  const tb = document.getElementById(tbodyId);
+  if (tb) tb.innerHTML = '<tr><td colspan="6"><div class="empty-state"><div class="empty-icon">⏳</div><p>Carregando registros...</p></div></td></tr>';
+}
+
+async function contarInsucessosHojeHome() {
+  const el = () => document.getElementById('home-stat-insucesso-hoje');
+  try {
+    const { count, error } = await db.from('insucessos').select('id', { count: 'exact', head: true }).eq('data_registro', hojeIsoLocal());
+    if (error) throw error;
+    if (el()) el().textContent = count ?? 0;
+  } catch (e) {
+    console.warn('Contagem de insucesso de hoje (Home):', e);
+    if (el()) el().textContent = '—';
+  }
+}
+
+// ════ Insucesso SVC — estado ════
+let insucessoPeriodoAtual = PERIODO_24H; // dias (1 = últimas 24h); null = tudo. Controlado pelo seletor de período na tela.
+let insucessosVersao = 0;        // muda sempre que os dados mudam (invalida os caches abaixo)
+let insucessoCarregadoEm = 0;    // quando a última carga terminou (0 = nunca carregou)
+let insucessoCarregando = null;
+let insucessoGruposCache = { versao: -1, grupos: [] };
+let insucessoScoreChave = '';
+let insucessoBuscaTimer = null;
+
+function mapearLinhaInsucesso(i) {
+  return {
+    id: i.id,
+    grupoId: i.grupo_id,
+    tipo: i.tipo === 'devolucao' ? 'devolucao' : 'insucesso',
+    transportadora: i.transportadora,
+    motorista: i.motorista,
+    pacote: i.pacote,
+    bulky: !!i.bulky,
+    avariado: !!i.avariado,
+    dataRegistro: i.data_registro,
+    registradoPor: i.registrado_por,
+    criadoEm: i.criado_em,
+    ts: Date.parse(i.criado_em) || 0
+  };
+}
+
+function definirInsucessos(lista) {
+  insucessos = lista;
+  insucessosVersao++;
+}
+
+// Agrupamento (1 linha por pacote → 1 registro) calculado só quando os dados mudam, não a cada render/tecla.
+function gruposInsucessoAtuais() {
+  if (insucessoGruposCache.versao !== insucessosVersao) {
+    insucessoGruposCache = { versao: insucessosVersao, grupos: agruparInsucessos(insucessos) };
+  }
+  return insucessoGruposCache.grupos;
+}
+
+async function garantirInsucessosCarregados({ forcar = false } = {}) {
+  const valido = insucessoCarregadoEm && (Date.now() - insucessoCarregadoEm < INSUCESSO_VALIDADE_MS);
+  if (!forcar && valido) return;
+  if (!insucessoCarregando) insucessoCarregando = carregarInsucessos().finally(() => { insucessoCarregando = null; });
+  await insucessoCarregando;
+}
+
+async function abrirAbaInsucesso() {
+  if (insucessoCarregadoEm) renderInsucessos(); // mostra na hora o que já tem
+  else mostrarCarregandoInsucesso('tbody-insucesso');
+  await garantirInsucessosCarregados();
+  renderInsucessos();
+}
+
+async function atualizarInsucessosAgora() {
+  toast('Atualizando registros...', '');
+  await garantirInsucessosCarregados({ forcar: true });
+  renderInsucessos();
+  toast('Registros atualizados.', 'success');
+}
 
 async function carregarInsucessos(diasAtras = insucessoPeriodoAtual) {
   insucessoPeriodoAtual = diasAtras;
   try {
-    const TAMANHO_PAGINA = 1000;
-    let todasLinhas = [];
-    let inicio = 0;
-
-    let dataCorteIso = null;
-    if (diasAtras) {
-      const dataCorte = new Date();
-      dataCorte.setDate(dataCorte.getDate() - diasAtras);
-      dataCorteIso = dataLocalParaIso(dataCorte);
-    }
-
-    // O Supabase limita a 1000 linhas por chamada; busca em blocos até não sobrar mais nada.
-    while (true) {
-      let query = db.from('insucessos')
-        .select('*')
-        .order('criado_em', { ascending: false });
-      if (dataCorteIso) query = query.gte('data_registro', dataCorteIso);
-      const { data, error } = await query.range(inicio, inicio + TAMANHO_PAGINA - 1);
-
-      if (error) {
-        if (error.code === '42P01' || /does not exist/i.test(error.message || '')) {
-          insucessos = [];
-          console.warn('Tabela "insucessos" ainda não existe no Supabase (ou está no formato antigo).');
-          return;
-        }
-        throw error;
-      }
-
-      todasLinhas = todasLinhas.concat(data || []);
-      if (!data || data.length < TAMANHO_PAGINA) break;
-      inicio += TAMANHO_PAGINA;
-    }
-
-    insucessos = todasLinhas.map(i => ({
-      id: i.id,
-      grupoId: i.grupo_id,
-      tipo: i.tipo === 'devolucao' ? 'devolucao' : 'insucesso',
-      transportadora: i.transportadora,
-      motorista: i.motorista,
-      pacote: i.pacote,
-      bulky: !!i.bulky,
-      avariado: !!i.avariado,
-      dataRegistro: i.data_registro,
-      registradoPor: i.registrado_por,
-      criadoEm: i.criado_em
-    }));
+    const linhas = await buscarLinhasInsucessoPeriodo('insucessos', filtroPeriodoInsucesso(diasAtras));
+    definirInsucessos(linhas.map(mapearLinhaInsucesso));
+    insucessoCarregadoEm = Date.now();
   } catch (error) {
+    if (erroTabelaInsucessoInexistente(error)) {
+      definirInsucessos([]);
+      insucessoCarregadoEm = Date.now();
+      console.warn('Tabela "insucessos" ainda não existe no Supabase (ou está no formato antigo).');
+      return;
+    }
     console.error(error);
     toast('Erro ao buscar registros de insucesso/devolução: ' + (error.message || error), 'error');
   }
@@ -7995,12 +8114,17 @@ function agruparInsucessos(lista) {
         dataRegistro: row.dataRegistro,
         registradoPor: row.registradoPor,
         criadoEm: row.criadoEm,
+        ts: row.ts || Date.parse(row.criadoEm) || 0,
         pacotes: []
       });
     }
     mapa.get(row.grupoId).pacotes.push({ codigo: row.pacote, bulky: row.bulky, avariado: row.avariado, duplicado: row.duplicado, recusado: row.recusado });
   });
-  return Array.from(mapa.values()).sort((a, b) => new Date(b.criadoEm) - new Date(a.criadoEm));
+  const grupos = Array.from(mapa.values());
+  grupos.forEach(g => {
+    g.textoBusca = lower([g.transportadora, g.motorista].concat(g.pacotes.map(p => p.codigo)).join('\n'));
+  });
+  return grupos.sort((a, b) => b.ts - a.ts);
 }
 
 function atualizarTituloModalInsucesso(etapa) {
@@ -8122,24 +8246,27 @@ async function salvarInsucesso() {
       registrado_por: editingInsucessoRegistradoPorOriginal || (usuarioAtual?.nome || usuarioAtual?.usuario || null),
       ...(editingInsucessoCriadoEmOriginal ? { criado_em: editingInsucessoCriadoEmOriginal } : {})
     }));
-    const { error } = await db.from('insucessos').insert(linhas);
+    const { data: inseridas, error } = await db.from('insucessos').insert(linhas).select();
     if (error) throw error;
+    // Atualiza só esse registro na memória — sem baixar o período inteiro de novo.
+    definirInsucessos(insucessos.filter(r => r.grupoId !== grupoId).concat((inseridas || []).map(mapearLinhaInsucesso)));
 
     toast(editingInsucessoGrupoId ? 'Registro atualizado.' : `${labelTipoInsucesso(tipoInsucessoAtual)} registrado.`, 'success');
     fecharModalInsucesso();
-    await carregarInsucessos();
     renderInsucessos();
   } catch (error) {
     console.error(error);
     toast('Erro ao salvar: ' + (error.message || error), 'error');
+    garantirInsucessosCarregados({ forcar: true }).then(renderInsucessos); // garante a tela igual ao banco
   } finally {
     setButtonLoading(btn, false);
   }
 }
 
 function filtrarInsucessosDoInicio() {
-  insucessoPaginaAtual = 1;
-  renderInsucessos();
+  // Espera a pessoa parar de digitar antes de montar a lista de novo.
+  clearTimeout(insucessoBuscaTimer);
+  insucessoBuscaTimer = setTimeout(() => { insucessoPaginaAtual = 1; renderInsucessos(); }, 200);
 }
 
 function irPaginaAnteriorInsucesso() {
@@ -8156,13 +8283,8 @@ function irProximaPaginaInsucesso() {
 
 function renderInsucessos() {
   const busca = lower(document.getElementById('busca-insucesso')?.value || '');
-  const grupos = agruparInsucessos(insucessos);
-  const lista = grupos.filter(g => {
-    if (!busca) return true;
-    return lower(g.transportadora).includes(busca)
-      || lower(g.motorista).includes(busca)
-      || g.pacotes.some(p => lower(p.codigo).includes(busca));
-  });
+  const grupos = gruposInsucessoAtuais();
+  const lista = busca ? grupos.filter(g => g.textoBusca.includes(busca)) : grupos;
 
   const countEl = document.getElementById('insucesso-count');
   if (countEl) countEl.textContent = `${lista.length} registro${lista.length !== 1 ? 's' : ''}`;
@@ -8201,13 +8323,15 @@ function renderInsucessos() {
     }
   }
 
-  renderScorecardsInsucesso();
+  // Os cards não dependem da busca: só recalcula quando os dados ou o dia mudam.
+  const chaveScore = insucessosVersao + '|' + hojeIsoLocal();
+  if (chaveScore !== insucessoScoreChave) { renderScorecardsInsucesso(); insucessoScoreChave = chaveScore; }
   const dashboardVisivel = document.getElementById('insucesso-tab-dashboard');
   if (dashboardVisivel && dashboardVisivel.style.display !== 'none') renderChartHoraInsucesso();
 }
 
 function abrirResumoInsucesso(grupoId) {
-  const grupos = agruparInsucessos(insucessos);
+  const grupos = gruposInsucessoAtuais();
   const g = grupos.find(r => String(r.grupoId) === String(grupoId));
   if (!g) return;
   insucessoResumoAtualGrupoId = g.grupoId;
@@ -8248,7 +8372,7 @@ function fecharModalResumoInsucesso() {
 
 function editarInsucessoAtual() {
   if (!pode('editar_insucesso')) { toast('Seu perfil não permite editar insucessos.', 'error'); return; }
-  const grupos = agruparInsucessos(insucessos);
+  const grupos = gruposInsucessoAtuais();
   const g = grupos.find(r => String(r.grupoId) === String(insucessoResumoAtualGrupoId));
   if (!g) return;
   fecharModalResumoInsucesso();
@@ -8270,7 +8394,7 @@ function editarInsucessoAtual() {
 
 async function excluirInsucessoAtual() {
   if (!pode('excluir_insucesso')) { toast('Seu perfil não permite excluir insucessos.', 'error'); return; }
-  const grupos = agruparInsucessos(insucessos);
+  const grupos = gruposInsucessoAtuais();
   const g = grupos.find(r => String(r.grupoId) === String(insucessoResumoAtualGrupoId));
   if (!g) return;
   if (!confirm(`Excluir o registro de ${labelTipoInsucesso(g.tipo).toLowerCase()} de "${g.transportadora}" (${g.pacotes.length} pacote${g.pacotes.length !== 1 ? 's' : ''})? Esta ação não pode ser desfeita.`)) return;
@@ -8279,7 +8403,7 @@ async function excluirInsucessoAtual() {
     if (error) throw error;
     toast('Registro excluído.', 'success');
     fecharModalResumoInsucesso();
-    await carregarInsucessos();
+    definirInsucessos(insucessos.filter(r => r.grupoId !== g.grupoId));
     renderInsucessos();
   } catch (error) {
     console.error(error);
@@ -8301,11 +8425,13 @@ function calcularMaisFrequente(lista, campo) {
   return principal;
 }
 
-function preencherCardPrincipal(idValor, idSub, principal, sufixoTexto) {
+function preencherCardPrincipal(idValor, idSub, principal, sufixoTexto, janelaTexto) {
   const elValor = document.getElementById(idValor);
   const elSub = document.getElementById(idSub);
   if (elValor) elValor.textContent = principal ? principal.nome : '—';
-  if (elSub) elSub.textContent = principal ? `${principal.qtd} ${sufixoTexto}${principal.qtd !== 1 ? 's' : ''}` : 'Sem registros';
+  if (elSub) elSub.textContent = principal
+    ? `${principal.qtd} ${sufixoTexto}${principal.qtd !== 1 ? 's' : ''}${janelaTexto ? ' · ' + janelaTexto : ''}`
+    : (janelaTexto ? `Sem registros · ${janelaTexto}` : 'Sem registros');
 }
 
 // ── Scorecards (pacotes hoje / principal transportadora e driver por tipo) ──
@@ -8340,24 +8466,21 @@ function renderScorecardsInsucesso() {
   inicioJanela7d.setDate(inicioJanela7d.getDate() - 6);
   const fimJanela7d = new Date(); fimJanela7d.setHours(0, 0, 0, 0);
 
-  const janela7dias = insucessos.filter(i => {
-    if (!i.criadoEm) return false;
-    const d = new Date(i.criadoEm);
-    const diaComparar = new Date(d); diaComparar.setHours(0, 0, 0, 0);
-    return diaComparar >= inicioJanela7d && diaComparar <= fimJanela7d;
-  });
+  const janelaDriver = insucessoPeriodoAtual === PERIODO_24H ? 'últimas 24h' : '7 dias';
+  const iniTs = inicioJanela7d.getTime(), fimTs = fimJanela7d.getTime() + 86400000;
+  const janela7dias = insucessos.filter(i => i.ts >= iniTs && i.ts < fimTs);
 
   preencherCardPrincipal(
     'insucesso-stat-driver-insucesso', 'insucesso-stat-driver-insucesso-sub',
-    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'insucesso'), 'motorista'), 'insucesso (7 dias)'
+    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'insucesso'), 'motorista'), 'insucesso', janelaDriver
   );
   preencherCardPrincipal(
     'insucesso-stat-driver-devolucao', 'insucesso-stat-driver-devolucao-sub',
-    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'devolucao'), 'motorista'), 'devolução (7 dias)'
+    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'devolucao'), 'motorista'), 'devolução', janelaDriver
   );
 }
 
-function setInsucessoSubTab(tab, btnEl) {
+async function setInsucessoSubTab(tab, btnEl) {
   document.querySelectorAll('.insucesso-subtab-btn').forEach(b => b.classList.remove('active'));
   if (btnEl) btnEl.classList.add('active');
 
@@ -8366,7 +8489,17 @@ function setInsucessoSubTab(tab, btnEl) {
   if (lancamentos) lancamentos.style.display = tab === 'lancamentos' ? '' : 'none';
   if (dashboard) dashboard.style.display = tab === 'dashboard' ? '' : 'none';
 
-  if (tab === 'dashboard') renderChartHoraInsucesso();
+  if (tab === 'dashboard') {
+    // O gráfico é dos últimos 7 dias: se a tela tiver menos que isso carregado, amplia sozinho.
+    if (insucessoPeriodoAtual && insucessoPeriodoAtual < 7) {
+      toast('Carregando os últimos 7 dias...', '');
+      await carregarInsucessos(7);
+      const sel = document.getElementById('insucesso-periodo-select');
+      if (sel) sel.value = '7';
+      renderInsucessos();
+    }
+    renderChartHoraInsucesso();
+  }
 }
 
 // ── Gráfico: pacotes recebidos por hora (hoje + 6 dias anteriores, somados) ──
@@ -8436,23 +8569,27 @@ function csvEscape(valor) {
   return texto;
 }
 
-function gerarExportacaoInsucessoCSV() {
+async function gerarExportacaoInsucessoCSV() {
   const dataIni = document.getElementById('insucesso-export-data-ini').value;
   const dataFim = document.getElementById('insucesso-export-data-fim').value;
 
   if (!dataIni || !dataFim) { toast('Informe o período (data inicial e final).', 'error'); return; }
   if (dataIni > dataFim) { toast('A data inicial não pode ser depois da data final.', 'error'); return; }
 
-  if (insucessoPeriodoAtual) {
-    const inicioCarregado = new Date();
-    inicioCarregado.setDate(inicioCarregado.getDate() - insucessoPeriodoAtual);
-    if (dataIni < dataLocalParaIso(inicioCarregado)) {
-      toast(`Só há dados carregados dos últimos ${insucessoPeriodoAtual} dias. Amplie o período no seletor "Período carregado" acima da tabela antes de exportar um intervalo maior.`, 'error');
+  // A tela guarda só o período carregado; se o intervalo pedido for além, busca esse intervalo no banco.
+  let fonte = insucessos;
+  if (dataIni < inicioCobertoInsucesso(insucessoPeriodoAtual)) {
+    toast('Buscando o período no banco...', '');
+    try {
+      fonte = (await buscarLinhasInsucessoPeriodo('insucessos', q => q.gte('data_registro', dataIni).lte('data_registro', dataFim))).map(mapearLinhaInsucesso);
+    } catch (error) {
+      console.error(error);
+      toast('Erro ao buscar o período para exportar: ' + (error.message || error), 'error');
       return;
     }
   }
 
-  const linhas = insucessos
+  const linhas = fonte
     .filter(i => i.dataRegistro >= dataIni && i.dataRegistro <= dataFim)
     .sort((a, b) => new Date(a.criadoEm) - new Date(b.criadoEm));
 
@@ -8483,59 +8620,65 @@ function gerarExportacaoInsucessoCSV() {
 // ════════════════════════════════════════
 //  INSUCESSO / DEVOLUÇÃO - XPT — mesma lógica do SVC, tabela e DOM próprios
 // ════════════════════════════════════════
-let insucessoXptPeriodoAtual = 30; // dias; null = tudo. Controlado pelo seletor de período na tela.
+// ════ Insucesso XPT — estado ════
+let insucessoXptPeriodoAtual = PERIODO_24H; // dias (1 = últimas 24h); null = tudo. Controlado pelo seletor de período na tela.
+let insucessosXptVersao = 0;
+let insucessoXptCarregadoEm = 0;
+let insucessoXptCarregando = null;
+let insucessoXptGruposCache = { versao: -1, grupos: [] };
+let insucessoXptScoreChave = '';
+let insucessoXptBuscaTimer = null;
+
+function mapearLinhaInsucessoXpt(i) {
+  return Object.assign(mapearLinhaInsucesso(i), { duplicado: !!i.duplicado, recusado: !!i.recusado });
+}
+
+function definirInsucessosXpt(lista) {
+  insucessosXpt = lista;
+  insucessosXptVersao++;
+}
+
+function gruposInsucessoXptAtuais() {
+  if (insucessoXptGruposCache.versao !== insucessosXptVersao) {
+    insucessoXptGruposCache = { versao: insucessosXptVersao, grupos: agruparInsucessos(insucessosXpt) };
+  }
+  return insucessoXptGruposCache.grupos;
+}
+
+async function garantirInsucessosXptCarregados({ forcar = false } = {}) {
+  const valido = insucessoXptCarregadoEm && (Date.now() - insucessoXptCarregadoEm < INSUCESSO_VALIDADE_MS);
+  if (!forcar && valido) return;
+  if (!insucessoXptCarregando) insucessoXptCarregando = carregarInsucessosXpt().finally(() => { insucessoXptCarregando = null; });
+  await insucessoXptCarregando;
+}
+
+async function abrirAbaInsucessoXpt() {
+  if (insucessoXptCarregadoEm) renderInsucessosXpt();
+  else mostrarCarregandoInsucesso('tbody-insucesso-xpt');
+  await garantirInsucessosXptCarregados();
+  renderInsucessosXpt();
+}
+
+async function atualizarInsucessosXptAgora() {
+  toast('Atualizando registros...', '');
+  await garantirInsucessosXptCarregados({ forcar: true });
+  renderInsucessosXpt();
+  toast('Registros atualizados.', 'success');
+}
 
 async function carregarInsucessosXpt(diasAtras = insucessoXptPeriodoAtual) {
   insucessoXptPeriodoAtual = diasAtras;
   try {
-    const TAMANHO_PAGINA = 1000;
-    let todasLinhas = [];
-    let inicio = 0;
-
-    let dataCorteIso = null;
-    if (diasAtras) {
-      const dataCorte = new Date();
-      dataCorte.setDate(dataCorte.getDate() - diasAtras);
-      dataCorteIso = dataLocalParaIso(dataCorte);
-    }
-
-    while (true) {
-      let query = db.from('insucessos_xpt')
-        .select('*')
-        .order('criado_em', { ascending: false });
-      if (dataCorteIso) query = query.gte('data_registro', dataCorteIso);
-      const { data, error } = await query.range(inicio, inicio + TAMANHO_PAGINA - 1);
-
-      if (error) {
-        if (error.code === '42P01' || /does not exist/i.test(error.message || '')) {
-          insucessosXpt = [];
-          console.warn('Tabela "insucessos_xpt" ainda não existe no Supabase.');
-          return;
-        }
-        throw error;
-      }
-
-      todasLinhas = todasLinhas.concat(data || []);
-      if (!data || data.length < TAMANHO_PAGINA) break;
-      inicio += TAMANHO_PAGINA;
-    }
-
-    insucessosXpt = todasLinhas.map(i => ({
-      id: i.id,
-      grupoId: i.grupo_id,
-      tipo: i.tipo === 'devolucao' ? 'devolucao' : 'insucesso',
-      transportadora: i.transportadora,
-      motorista: i.motorista,
-      pacote: i.pacote,
-      bulky: !!i.bulky,
-      avariado: !!i.avariado,
-      duplicado: !!i.duplicado,
-      recusado: !!i.recusado,
-      dataRegistro: i.data_registro,
-      registradoPor: i.registrado_por,
-      criadoEm: i.criado_em
-    }));
+    const linhas = await buscarLinhasInsucessoPeriodo('insucessos_xpt', filtroPeriodoInsucesso(diasAtras));
+    definirInsucessosXpt(linhas.map(mapearLinhaInsucessoXpt));
+    insucessoXptCarregadoEm = Date.now();
   } catch (error) {
+    if (erroTabelaInsucessoInexistente(error)) {
+      definirInsucessosXpt([]);
+      insucessoXptCarregadoEm = Date.now();
+      console.warn('Tabela "insucessos_xpt" ainda não existe no Supabase.');
+      return;
+    }
     console.error(error);
     toast('Erro ao buscar registros de insucesso/devolução (XPT): ' + (error.message || error), 'error');
   }
@@ -8666,24 +8809,26 @@ async function salvarInsucessoXpt() {
       registrado_por: editingInsucessoRegistradoPorOriginalXpt || (usuarioAtual?.nome || usuarioAtual?.usuario || null),
       ...(editingInsucessoCriadoEmOriginalXpt ? { criado_em: editingInsucessoCriadoEmOriginalXpt } : {})
     }));
-    const { error } = await db.from('insucessos_xpt').insert(linhas);
+    const { data: inseridas, error } = await db.from('insucessos_xpt').insert(linhas).select();
     if (error) throw error;
+    // Atualiza só esse registro na memória — sem baixar o período inteiro de novo.
+    definirInsucessosXpt(insucessosXpt.filter(r => r.grupoId !== grupoId).concat((inseridas || []).map(mapearLinhaInsucessoXpt)));
 
     toast(editingInsucessoGrupoIdXpt ? 'Registro atualizado.' : `${labelTipoInsucesso(tipoInsucessoAtualXpt)} registrado.`, 'success');
     fecharModalInsucessoXpt();
-    await carregarInsucessosXpt();
     renderInsucessosXpt();
   } catch (error) {
     console.error(error);
     toast('Erro ao salvar: ' + (error.message || error), 'error');
+    garantirInsucessosXptCarregados({ forcar: true }).then(renderInsucessosXpt); // garante a tela igual ao banco
   } finally {
     setButtonLoading(btn, false);
   }
 }
 
 function filtrarInsucessosXptDoInicio() {
-  insucessoPaginaAtualXpt = 1;
-  renderInsucessosXpt();
+  clearTimeout(insucessoXptBuscaTimer);
+  insucessoXptBuscaTimer = setTimeout(() => { insucessoPaginaAtualXpt = 1; renderInsucessosXpt(); }, 200);
 }
 
 function irPaginaAnteriorInsucessoXpt() {
@@ -8700,13 +8845,8 @@ function irProximaPaginaInsucessoXpt() {
 
 function renderInsucessosXpt() {
   const busca = lower(document.getElementById('busca-insucesso-xpt')?.value || '');
-  const grupos = agruparInsucessos(insucessosXpt);
-  const lista = grupos.filter(g => {
-    if (!busca) return true;
-    return lower(g.transportadora).includes(busca)
-      || lower(g.motorista).includes(busca)
-      || g.pacotes.some(p => lower(p.codigo).includes(busca));
-  });
+  const grupos = gruposInsucessoXptAtuais();
+  const lista = busca ? grupos.filter(g => g.textoBusca.includes(busca)) : grupos;
 
   const countEl = document.getElementById('insucesso-xpt-count');
   if (countEl) countEl.textContent = `${lista.length} registro${lista.length !== 1 ? 's' : ''}`;
@@ -8745,13 +8885,14 @@ function renderInsucessosXpt() {
     }
   }
 
-  renderScorecardsInsucessoXpt();
+  const chaveScore = insucessosXptVersao + '|' + hojeIsoLocal();
+  if (chaveScore !== insucessoXptScoreChave) { renderScorecardsInsucessoXpt(); insucessoXptScoreChave = chaveScore; }
   const dashboardVisivel = document.getElementById('insucesso-xpt-tab-dashboard');
   if (dashboardVisivel && dashboardVisivel.style.display !== 'none') renderDashboardXpt();
 }
 
 function abrirResumoInsucessoXpt(grupoId) {
-  const grupos = agruparInsucessos(insucessosXpt);
+  const grupos = gruposInsucessoXptAtuais();
   const g = grupos.find(r => String(r.grupoId) === String(grupoId));
   if (!g) return;
   insucessoResumoAtualGrupoIdXpt = g.grupoId;
@@ -8791,7 +8932,7 @@ function fecharModalResumoInsucessoXpt() {
 
 function editarInsucessoXptAtual() {
   if (!pode('editar_insucesso_xpt')) { toast('Seu perfil não permite editar insucessos.', 'error'); return; }
-  const grupos = agruparInsucessos(insucessosXpt);
+  const grupos = gruposInsucessoXptAtuais();
   const g = grupos.find(r => String(r.grupoId) === String(insucessoResumoAtualGrupoIdXpt));
   if (!g) return;
   fecharModalResumoInsucessoXpt();
@@ -8813,7 +8954,7 @@ function editarInsucessoXptAtual() {
 
 async function excluirInsucessoXptAtual() {
   if (!pode('excluir_insucesso_xpt')) { toast('Seu perfil não permite excluir insucessos.', 'error'); return; }
-  const grupos = agruparInsucessos(insucessosXpt);
+  const grupos = gruposInsucessoXptAtuais();
   const g = grupos.find(r => String(r.grupoId) === String(insucessoResumoAtualGrupoIdXpt));
   if (!g) return;
   if (!confirm(`Excluir o registro de ${labelTipoInsucesso(g.tipo).toLowerCase()} de "${g.transportadora}" (${g.pacotes.length} pacote${g.pacotes.length !== 1 ? 's' : ''})? Esta ação não pode ser desfeita.`)) return;
@@ -8822,7 +8963,7 @@ async function excluirInsucessoXptAtual() {
     if (error) throw error;
     toast('Registro excluído.', 'success');
     fecharModalResumoInsucessoXpt();
-    await carregarInsucessosXpt();
+    definirInsucessosXpt(insucessosXpt.filter(r => r.grupoId !== g.grupoId));
     renderInsucessosXpt();
   } catch (error) {
     console.error(error);
@@ -8859,20 +9000,17 @@ function renderScorecardsInsucessoXpt() {
   inicioJanela7d.setDate(inicioJanela7d.getDate() - 6);
   const fimJanela7d = new Date(); fimJanela7d.setHours(0, 0, 0, 0);
 
-  const janela7dias = insucessosXpt.filter(i => {
-    if (!i.criadoEm) return false;
-    const d = new Date(i.criadoEm);
-    const diaComparar = new Date(d); diaComparar.setHours(0, 0, 0, 0);
-    return diaComparar >= inicioJanela7d && diaComparar <= fimJanela7d;
-  });
+  const janelaDriver = insucessoXptPeriodoAtual === PERIODO_24H ? 'últimas 24h' : '7 dias';
+  const iniTs = inicioJanela7d.getTime(), fimTs = fimJanela7d.getTime() + 86400000;
+  const janela7dias = insucessosXpt.filter(i => i.ts >= iniTs && i.ts < fimTs);
 
   preencherCardPrincipal(
     'insucesso-xpt-stat-driver-insucesso', 'insucesso-xpt-stat-driver-insucesso-sub',
-    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'insucesso'), 'motorista'), 'insucesso (7 dias)'
+    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'insucesso'), 'motorista'), 'insucesso', janelaDriver
   );
   preencherCardPrincipal(
     'insucesso-xpt-stat-driver-devolucao', 'insucesso-xpt-stat-driver-devolucao-sub',
-    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'devolucao'), 'motorista'), 'devolução (7 dias)'
+    calcularMaisFrequente(janela7dias.filter(i => i.tipo === 'devolucao'), 'motorista'), 'devolução', janelaDriver
   );
 }
 
@@ -8903,7 +9041,14 @@ function casosPorTipoXpt(lista, tipo) {
   return { total: doTipo.length, bulky, avariado, duplicado, recusado, semOcorrencia };
 }
 
-function aplicarPresetDashboardXpt(dias) {
+async function aplicarPresetDashboardXpt(dias) {
+  if (insucessoXptPeriodoAtual && insucessoXptPeriodoAtual < dias) {
+    toast(`Carregando os últimos ${dias} dias...`, '');
+    await carregarInsucessosXpt(dias);
+    const sel = document.getElementById('insucesso-xpt-periodo-select');
+    if (sel) sel.value = String(dias);
+    renderInsucessosXpt();
+  }
   const fim = new Date();
   const ini = new Date();
   ini.setDate(ini.getDate() - (dias - 1));
@@ -8944,13 +9089,9 @@ function renderDashboardXpt() {
   const avisoEl = document.getElementById('insucesso-xpt-dash-aviso-periodo');
   if (avisoEl) {
     let mostrarAviso = false;
-    if (insucessoXptPeriodoAtual && dataIni) {
-      const inicioCarregado = new Date();
-      inicioCarregado.setDate(inicioCarregado.getDate() - insucessoXptPeriodoAtual);
-      if (dataIni < dataLocalParaIso(inicioCarregado)) mostrarAviso = true;
-    }
+    if (dataIni && dataIni < inicioCobertoInsucesso(insucessoXptPeriodoAtual)) mostrarAviso = true;
     avisoEl.style.display = mostrarAviso ? '' : 'none';
-    avisoEl.textContent = mostrarAviso ? `⚠️ Só há dados carregados dos últimos ${insucessoXptPeriodoAtual} dias — amplie o período carregado na aba Lançamentos.` : '';
+    avisoEl.textContent = mostrarAviso ? `⚠️ Só há dados carregados de ${descricaoPeriodoInsucesso(insucessoXptPeriodoAtual)} — use um atalho acima ou amplie o período na aba Lançamentos.` : '';
   }
 
   const lista = insucessosXpt.filter(i => {
@@ -9036,23 +9177,27 @@ function fecharModalExportarInsucessoXpt() {
   document.getElementById('modal-exportar-insucesso-xpt').classList.remove('open');
 }
 
-function gerarExportacaoInsucessoXptCSV() {
+async function gerarExportacaoInsucessoXptCSV() {
   const dataIni = document.getElementById('insucesso-xpt-export-data-ini').value;
   const dataFim = document.getElementById('insucesso-xpt-export-data-fim').value;
 
   if (!dataIni || !dataFim) { toast('Informe o período (data inicial e final).', 'error'); return; }
   if (dataIni > dataFim) { toast('A data inicial não pode ser depois da data final.', 'error'); return; }
 
-  if (insucessoXptPeriodoAtual) {
-    const inicioCarregado = new Date();
-    inicioCarregado.setDate(inicioCarregado.getDate() - insucessoXptPeriodoAtual);
-    if (dataIni < dataLocalParaIso(inicioCarregado)) {
-      toast(`Só há dados carregados dos últimos ${insucessoXptPeriodoAtual} dias. Amplie o período no seletor "Período carregado" acima da tabela antes de exportar um intervalo maior.`, 'error');
+  // A tela guarda só o período carregado; se o intervalo pedido for além, busca esse intervalo no banco.
+  let fonte = insucessosXpt;
+  if (dataIni < inicioCobertoInsucesso(insucessoXptPeriodoAtual)) {
+    toast('Buscando o período no banco...', '');
+    try {
+      fonte = (await buscarLinhasInsucessoPeriodo('insucessos_xpt', q => q.gte('data_registro', dataIni).lte('data_registro', dataFim))).map(mapearLinhaInsucessoXpt);
+    } catch (error) {
+      console.error(error);
+      toast('Erro ao buscar o período para exportar: ' + (error.message || error), 'error');
       return;
     }
   }
 
-  const linhas = insucessosXpt
+  const linhas = fonte
     .filter(i => i.dataRegistro >= dataIni && i.dataRegistro <= dataFim)
     .sort((a, b) => new Date(a.criadoEm) - new Date(b.criadoEm));
 
